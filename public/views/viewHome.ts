@@ -32,10 +32,6 @@ export class HomeView extends BaseView {
         // Определяем категорию перед рендером
         this.determineCurrentCategory();
         
-        // Отправляем в store текущий фильтр
-        const dispatcher = (await import('../dispatcher/dispatcher')).dispatcher;
-        dispatcher.dispatch('POSTS_SET_FILTER', { filter: this.currentCategory });
-
         // контейнер для постов
         this.feedWrapper = document.createElement('div');
         this.feedWrapper.className = 'feed';

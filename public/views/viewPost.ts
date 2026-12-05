@@ -4,7 +4,6 @@ import { dispatcher } from '../dispatcher/dispatcher';
 import { postStore, Post } from '../stores/storePost';
 import { loginStore } from '../stores/storeLogin';
 import { userListStore } from '../stores/storeUserList';
-import { HashtagParser } from '../utils/hashtagParser';
 import { CommentView } from './viewComments'; // Импортируем CommentView
 
 export class PostView extends BaseView {
@@ -34,11 +33,9 @@ export class PostView extends BaseView {
     async render(): Promise<HTMLElement> {
         this.isDestroyed = false;
         
-        // Запускаем загрузку поста
-        dispatcher.dispatch('POST_LOAD_REQUEST', { postId: this.postId });
-        
         // Рендерим базовую структуру
         await this.renderPageLayout();
+        dispatcher.dispatch('POST_LOAD_REQUEST', { postId: this.postId });
         
         // Подписываемся на обновления userListStore
         userListStore.addListener(this.boundUserListStoreHandler);
@@ -52,8 +49,7 @@ export class PostView extends BaseView {
     }
 
     protected async renderMainContent(): Promise<HTMLElement> {
-        const pageElement = document.createElement('main');
-        pageElement.className = 'main-content';
+        const pageElement = document.createElement('div');
 
         this.postWrapper = document.createElement('div');
         this.postWrapper.className = 'post-wrapper';
@@ -74,9 +70,7 @@ export class PostView extends BaseView {
         commentsContainer.className = 'comments-section';
         pageElement.appendChild(commentsContainer);
 
-        // Инициализируем CommentView (из основной ветки)
-        this.commentView = new CommentView(commentsContainer, this.postId);
-        this.commentView.init();
+        commentsContainer.hidden = true;
 
         return pageElement;
     }
@@ -96,11 +90,16 @@ export class PostView extends BaseView {
         }
 
         if (state.error) {
-            this.postWrapper.innerHTML = `
-                <div class="post-view__error" style="text-align: center; padding: 40px; color: var(--text-failure);">
-                    ${state.error}
-                </div>
-            `;
+            const error = document.createElement('div');
+            error.className = 'post-view__error';
+            error.setAttribute('role', 'alert');
+            error.textContent = state.error;
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.textContent = 'Повторить';
+            retry.onclick = () => dispatcher.dispatch('POST_LOAD_REQUEST', { postId: this.postId });
+            error.append(retry);
+            this.postWrapper.replaceChildren(error);
             return;
         }
 
@@ -118,11 +117,7 @@ export class PostView extends BaseView {
     private async renderPostInWrapper(post: Post, wrapper: HTMLElement): Promise<void> {
         const authState = loginStore.getState();
         const currentUserId = authState.user?.id;
-        const isOwnPost = !!currentUserId && currentUserId.toString() === post.authorId.toString();
-
-        // Обрабатываем хештеги в заголовке и тексте
-        const processedTitle = HashtagParser.replaceHashtagsWithLinks(post.title || '');
-        const processedText = HashtagParser.replaceHashtagsWithLinks(post.content || '');
+        const isOwnPost = !!currentUserId && String(currentUserId) === String(post.authorId);
 
         const postData: PostCardProps = {
             postId: post.id,
@@ -134,8 +129,10 @@ export class PostView extends BaseView {
                 isSubscribed: true,
                 id: post.authorId
             },
-            title: processedTitle,
-            text: processedText,
+            title: post.title || '',
+            text: post.content || '',
+            image: post.image,
+            detail: true,
             tags: Array.isArray(post.tags) ? post.tags : [],
             commentsCount: post.commentsCount || 0,
             repostsCount: post.repostsCount || 0,
@@ -146,8 +143,15 @@ export class PostView extends BaseView {
         try {
             this.postCard = new PostCard(postData);
             const postElement = await this.postCard.render();
+            if (this.isDestroyed) return;
             wrapper.innerHTML = '';
             wrapper.appendChild(postElement);
+            const comments = this.rootElement?.querySelector<HTMLElement>('#comments-section');
+            if (comments && !this.commentView) {
+                comments.hidden = false;
+                this.commentView = new CommentView(comments, this.postId);
+                void this.commentView.init();
+            }
         } catch (error) {
             console.error('Error rendering post:', error);
             wrapper.innerHTML = `

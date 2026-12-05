@@ -80,6 +80,7 @@ export class Comment {
         const html = template({
             commentId: this.commentId,
             user: this.user,
+            hideSubscribeButton: !this.text || this.user.id === loginStore.getState().user?.id,
             postTitle: this.postTitle,
             postDate: this.postDate,
             text: this.text,
@@ -96,7 +97,7 @@ export class Comment {
 
         this.setupAuthorClickHandlers(commentEl);
         this.setupReplyHandler(commentEl);
-        this.setupReplyInput(commentEl);
+        if (this.text) this.setupReplyInput(commentEl);
 
         return commentEl;
     }
@@ -189,23 +190,11 @@ export class Comment {
                 return;
             }
 
-            // если этот Comment — заглушка (нет текста)
-            const isRootInput = !this.text;
-
-            if (isRootInput) {
-                // основная форма для создания комментария
-                dispatcher.dispatch('COMMENT_CREATE_REQUEST', {
-                    postId: this.postId,
-                    text
-                });
-            } else {
-                // это ответ на конкретный комментарий
-                dispatcher.dispatch('REPLY_CREATE_REQUEST', {
-                    commentId: this.commentId,
-                    postId: this.postId,
-                    text
-                });
-            }
+            dispatcher.dispatch('REPLY_CREATE_REQUEST', {
+                commentId: this.commentId,
+                postId: this.postId,
+                text
+            });
 
             input.value = '';
             update();

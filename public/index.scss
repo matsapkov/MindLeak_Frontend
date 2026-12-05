@@ -25,6 +25,7 @@
 @use 'components/SignUpForm/SignUpForm';
 
 html {
+    scrollbar-gutter: stable;
     --primary-color: #0E7AF6;
     --primary-hover: #41378B;
     --primary-active: #2B255C;
@@ -240,5 +241,89 @@ button {
     .sidebar-left,
     .sidebar-right {
         width: 280px;
+    }
+}
+
+.reading-flow {
+    .content-layout { grid-template-columns: minmax(0, 310px) minmax(0, 700px) minmax(0, 310px); padding: 0 24px; }
+    .sidebar-left, .sidebar-right, .main-content { width: 100%; min-width: 0; }
+    .sidebar-left .sidebar-menu, .sidebar-left .menu-item { width: 100%; }
+    .sidebar-left .sidebar-menu__heading { font-size: var(--text-lg); font-weight: 500; margin: 8px 10px 12px; }
+    > header > .header { max-width: 1440px; margin: auto; }
+    .feed-status, .post-view__loader, .post-view__error {
+        box-sizing: border-box;
+        min-height: 220px;
+        padding: 24px;
+        border-radius: 10px;
+        background: var(--section-color);
+    }
+
+    .feed-status button, .post-view__error button, .comments-load-error button {
+        margin-top: 12px;
+        display: block;
+        min-height: 44px;
+        padding: 0 14px;
+        font: inherit;
+        color: var(--text-color);
+        background: transparent;
+        border: 1px solid var(--text-lighter);
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .comments-heading { display: flex; align-items: center; gap: 12px; margin: 24px 0 12px; font-size: var(--text-xl); font-weight: 500; }
+    .comments-heading::after { content: ''; height: 1px; background: var(--text-lighter); flex: 1; }
+    .comments-load-error, .comments-loader { padding: 16px; }
+    .comment-submit-status { color: #ffada6; min-height: 1.5em; margin: 6px 0 0; }
+    .comment-submit-status--success { color: var(--text-color); }
+    .comments-section { scroll-margin-top: 130px; }
+    .post-card { padding: 24px 30px; margin-bottom: 18px; }
+    .post-card .header { padding: 0; }
+    .post-card__title { overflow-wrap: anywhere; margin: 16px 0 8px; }
+    .post-card__text { line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+    .post-card--detail .post-card__text { max-width: 68ch; line-height: 1.65; }
+    .post-card__toggle-text { display: block; min-height: 44px; background: none; border: 0; text-align: left; }
+    .post-card__image { height: auto; aspect-ratio: 2.6; }
+    .post-card--detail .post-card__image { aspect-ratio: 2.1; object-fit: contain; }
+    .comment__text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+    > header .header__search.form__input {
+        padding-right: 36px;
+        background: var(--section-color) url('./img/icons/search_icon.svg') right 10px center / 20px no-repeat;
+    }
+}
+
+@media (max-width: 1100px) {
+    .reading-flow {
+        .content-layout { grid-template-columns: minmax(140px, 210px) minmax(0, 700px); justify-content: center; gap: 18px; }
+        .sidebar-right { display: none; }
+        > header .header__center { position: static; width: auto; min-width: 0; flex: 1; margin: 0; }
+        > header > .header { gap: 16px; padding-inline: 24px; box-sizing: border-box; }
+        > header .header__logo { min-width: 0; margin: 0; }
+        > header .header__right { margin: 0; gap: 8px; }
+    }
+}
+
+@media (max-width: 680px) {
+    .reading-flow {
+        .content-layout { display: block; padding: 0 12px; }
+        .sidebar-left { position: static; flex-direction: row; padding-bottom: 6px; margin-bottom: 10px; }
+        .sidebar-left .sidebar-menu { display: flex; align-items: center; width: max-content; min-width: max-content; gap: 4px; padding: 4px; }
+        .sidebar-left .sidebar-menu__items { flex-direction: row; }
+        .sidebar-left .sidebar-menu__heading { display: none; }
+        .sidebar-left .menu-item { width: auto; min-height: 44px; padding-inline: 8px; white-space: nowrap; }
+        .sidebar-left .menu-item__icon { flex: none; }
+        > header { margin-bottom: 10px; background: var(--bg-color); }
+        > header > .header { display: grid; grid-template-columns: 1fr auto; gap: 8px 10px; padding: 10px 12px; }
+        > header .header__logo { font-size: 20px; white-space: nowrap; }
+        > header .header__logo-img { width: 29px; }
+        > header .header__center { grid-column: 1 / -1; grid-row: 2; }
+        > header .header__right .header__button { min-height: 44px; width: auto; padding: 0 9px; }
+        > header .header__icon { display: none; }
+        .post-card { padding: 16px; margin-bottom: 12px; }
+        .post-card .left-side-footer { gap: 14px; }
+        .comment__actions { flex-wrap: wrap; }
+        .comment__reply-input-container { min-width: 0; flex: 1 1 240px; }
+        .comment__reply-input { min-width: 0; font-size: 16px; }
+        .comment__reply-button { min-height: 44px; }
     }
 }

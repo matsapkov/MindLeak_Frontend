@@ -1,4 +1,4 @@
-const BASE_URL = 'https://mindleak.ru/api';
+const BASE_URL = '/api';
 
 //Интерфейс для стандартизированного ответа API
 export interface ApiResponse {
@@ -8,48 +8,16 @@ export interface ApiResponse {
 }
 
 class Ajax {
-    /*
-    todo РАССКОМИТИТЬ ДЛЯ ДЕПЛОЯ
-    private getCookie(name: string): string | null {
-        const value = `; ${document.cookie}`;
-        const parts = value.split(`; ${name}=`);
-        if (parts.length === 2) return parts.pop()!.split(";").shift() || null;
-        return null;
-    }*/
-
     private async request(url: string, options: RequestInit = {}): Promise<ApiResponse> {
         try {
             const fullUrl = `${BASE_URL}${url}`;
 
-            /*
-            todo РАССКОМИТИТЬ ДЛЯ ДЕПЛОЯ
-            // Получаем CSRF токен из куки
-            const csrfToken = this.getCookie('csrf_token');
-            
-            // Базовые заголовки*/
-            const headers: Record<string, string> = {};
-            
-            if (!(options.body instanceof FormData)) {
-                headers['Content-Type'] = 'application/json';
-            }
-            
-            /*
-            todo РАССКОМИТИТЬ ДЛЯ ДЕПЛОЯ
-            // Добавляем CSRF токен для всех не-GET запросов
-            if (options.method && options.method !== 'GET' && options.method !== 'HEAD') {
-                if (csrfToken) {
-                    headers['X-CSRF-Token'] = csrfToken;
-                }
-                console.warn('No CSRF token found for non-GET request');
-            }*/
-
             const response = await fetch(fullUrl, {
-                headers: {
-                    ...headers,
-                    ...options.headers,
-                },
-                credentials: 'include', // куки
-                ...options
+                ...options,
+                headers: this.getHeaders(options),
+                credentials: 'same-origin',
+                cache: 'no-store',
+                signal: options.signal ?? AbortSignal.timeout(12000)
             });
 
             const contentType = response.headers.get('content-type');
@@ -81,6 +49,18 @@ class Ajax {
     }
 
    
+    private getHeaders(options: RequestInit): Headers {
+        const headers = new Headers(options.headers);
+        if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
+            headers.set('Content-Type', 'application/json');
+        }
+        const csrf = document.cookie.split('; ').find(cookie => cookie.startsWith('csrftoken='))?.slice(10);
+        if (csrf && options.method && !['GET', 'HEAD'].includes(options.method)) {
+            headers.set('X-CSRF-Token', csrf);
+        }
+        return headers;
+    }
+
     async get(url: string): Promise<ApiResponse> {
         return this.request(url);
     }

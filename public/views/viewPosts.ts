@@ -3,7 +3,6 @@ import { PostCard, PostCardProps } from '../components/PostCard/PostCard';
 import { dispatcher } from '../dispatcher/dispatcher';
 import { postsStore, Post } from '../stores/storePosts';
 import { loginStore } from '../stores/storeLogin';
-import { HashtagParser } from '../utils/hashtagParser'; // Добавляем импорт
 
 export class PostsView {
     private feedWrapper: HTMLElement | null = null;
@@ -14,6 +13,9 @@ export class PostsView {
     private boundStoreHandler: () => void;
     private currentFilter: string = 'fresh';
     private isInitialized: boolean = false;
+    private loadsFeed = false;
+    private renderVersion = 0;
+    private renderingVersion: number | null = null;
 
     constructor() {
         this.boundStoreHandler = this.handleStoreChange.bind(this);
@@ -46,15 +48,14 @@ export class PostsView {
         
         if (pathname === '/feed/category' && topic) {
             this.currentFilter = topic;
-            dispatcher.dispatch('POSTS_LOAD_REQUEST', { filter: topic });
         } else {
             // Для '/' и '/feed' используем свежее
             this.currentFilter = 'fresh';
-            dispatcher.dispatch('POSTS_LOAD_REQUEST', { filter: 'fresh' });
         }
-
         this.setupInfiniteScroll();
+        this.loadsFeed = true;
         this.isInitialized = true;
+        dispatcher.dispatch('POSTS_SET_FILTER', { filter: this.currentFilter });
     }
 
     // НОВЫЙ метод - для использования готовых постов (для поиска)
@@ -169,7 +170,26 @@ export class PostsView {
     }
 
     private handleStoreChange(): void {
+        if (!this.loadsFeed || !this.feedWrapper) return;
         const state = postsStore.getState();
+
+        this.feedWrapper.setAttribute('aria-busy', String(state.isLoading));
+        if (state.isLoading) {
+            if (!this.feedWrapper.querySelector('.post-card')) {
+                this.showError('Загружаем публикации…', false);
+            }
+            return;
+        }
+        if (state.error) {
+            this.renderVersion++;
+            this.showError(state.error);
+            return;
+        }
+        if (!state.posts.length) {
+            this.renderVersion++;
+            this.showEmptyMessage();
+            return;
+        }
 
         // Сброс при смене фильтра
         if (this.currentFilter !== state.currentFilter) {
@@ -186,22 +206,13 @@ export class PostsView {
 
         // Если посты изменились или это первая загрузка
         if (state.posts.length > 0 && !state.isLoading) {
+            this.renderVersion++;
             this.allPosts = [...state.posts];
             
-            // Всегда полностью перерисовываем при получении новых данных
-            if (this.feedWrapper) {
-                this.feedWrapper.innerHTML = '';
-                if (this.sentinel) {
-                    this.feedWrapper.appendChild(this.sentinel);
-                }
-            }
             this.virtualPostIndex = 0;
             this.renderNextPosts();
         }
 
-        if (state.error) {
-            this.showError(state.error);
-        }
     }
 
     private transformPost(apiPost: Post): PostCardProps {
@@ -210,8 +221,6 @@ export class PostsView {
         const isOwnPost = !!currentUserId && currentUserId.toString() === apiPost.authorId?.toString();
 
         // Обрабатываем хештеги в заголовке и тексте
-        const processedTitle = HashtagParser.replaceHashtagsWithLinks(apiPost.title || '');
-        const processedText = HashtagParser.replaceHashtagsWithLinks(apiPost.content || '');
 
         return {
             postId: apiPost.id || '',
@@ -223,8 +232,8 @@ export class PostsView {
                 isSubscribed: false,
                 id: apiPost.authorId
             },
-            title: processedTitle, // Используем обработанный заголовок с хештегами
-            text: processedText,   // Используем обработанный текст с хештегами
+            title: apiPost.title || '',
+            text: apiPost.content || '',
             image: apiPost.image || '',
             tags: Array.isArray(apiPost.tags) ? apiPost.tags : [],
             commentsCount: apiPost.commentsCount || 0,
@@ -237,7 +246,10 @@ export class PostsView {
     }
 
     private async renderNextPosts(): Promise<void> {
-        if (!this.feedWrapper || this.allPosts.length === 0) return;
+        const version = this.renderVersion;
+        if (!this.feedWrapper || this.virtualPostIndex >= this.allPosts.length || this.renderingVersion === version) return;
+        this.renderingVersion = version;
+        const replace = this.virtualPostIndex === 0;
 
         const POSTS_PER_LOAD = 10;
         const fragment = document.createDocumentFragment();
@@ -249,7 +261,7 @@ export class PostsView {
                 break;
             }
             
-            const apiPost = this.allPosts[this.virtualPostIndex];
+            const apiPost = this.allPosts[this.virtualPostIndex++];
             
             const postData = this.transformPost(apiPost);
             
@@ -265,11 +277,16 @@ export class PostsView {
                 console.error('❌ Error rendering post in renderNextPosts:', error);
             }
             
-            this.virtualPostIndex++;
         }
 
+        if (version === this.renderVersion) this.renderingVersion = null;
+        if (version !== this.renderVersion || !this.feedWrapper) return;
         if (postsRendered > 0) {
-            if (this.sentinel) {
+            if (replace && this.sentinel) {
+                this.feedWrapper.replaceChildren(fragment, this.sentinel);
+                this.observer?.unobserve(this.sentinel);
+                this.observer?.observe(this.sentinel);
+            } else if (this.sentinel) {
                 this.feedWrapper.insertBefore(fragment, this.sentinel);
             } else {
                 this.feedWrapper.appendChild(fragment);
@@ -277,18 +294,28 @@ export class PostsView {
         }
     }
 
-    private showError(message: string): void {
+    private showError(message: string, retry = true): void {
         if (!this.feedWrapper) return;
 
         this.feedWrapper.innerHTML = '';
         
         const errorEl = document.createElement('div');
-        errorEl.className = 'feed-error';
+        errorEl.className = 'feed-status';
+        errorEl.setAttribute('role', retry ? 'alert' : 'status');
         errorEl.textContent = message;
+        if (retry) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = 'Повторить';
+            button.onclick = () => dispatcher.dispatch('POSTS_LOAD_REQUEST', { filter: this.currentFilter });
+            errorEl.append(button);
+        }
         this.feedWrapper.appendChild(errorEl);
     }
 
     destroy(): void {
+        this.renderVersion++;
+        this.loadsFeed = false;
         postsStore.removeListener(this.boundStoreHandler);
         this.cleanupScroll();
         this.feedWrapper = null;

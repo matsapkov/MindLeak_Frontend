@@ -1,105 +1,110 @@
 import { Comment } from '../components/Comment/Comment';
-import { commentsStore } from '../stores/storeComments';
+import { commentsStore, Comment as StoredComment } from '../stores/storeComments';
 import { dispatcher } from '../dispatcher/dispatcher';
 import { loginStore } from '../stores/storeLogin';
 import { LoginFormView } from './viewLogin';
-import { ReplyView } from './viewReply';
 
 export class CommentView {
-    private container: HTMLElement;
-    private postId: string;
-    private boundStoreHandler: () => void;
+    private readonly list = document.createElement('div');
+    private destroyed = false;
+    private listVersion = 0;
+    private submitted = false;
+    private items: StoredComment[] | null = null;
+    private input?: HTMLInputElement;
+    private submit?: HTMLButtonElement;
+    private status?: HTMLElement;
+    private readonly onChange = () => this.update();
+    private readonly load = () => dispatcher.dispatch('COMMENTS_LOAD_REQUEST', { postId: this.postId });
 
-    constructor(container: HTMLElement, postId: string) {
-        this.container = container;
-        this.postId = postId;
-        this.boundStoreHandler = this.handleStoreChange.bind(this);
-    }
+    constructor(private container: HTMLElement, private postId: string) {}
 
     async init(): Promise<void> {
-        this.container.appendChild(document.createElement('div'));
-        commentsStore.addListener(this.boundStoreHandler);
-        dispatcher.dispatch('COMMENTS_LOAD_REQUEST', { postId: this.postId });
+        const heading = document.createElement('h2');
+        heading.className = 'comments-heading';
+        heading.textContent = 'Комментарии';
+        this.list.setAttribute('aria-live', 'polite');
+        this.container.append(heading, this.list);
+        commentsStore.addListener(this.onChange);
+        this.load();
 
-        this.container.appendChild(document.createElement('div'));
-    }
-
-    private handleStoreChange(): void {
-        const state = commentsStore.getState();
-        const commentListEl = this.container.children[0] as HTMLElement;
-
-        if (state.isLoading) {
-            commentListEl.innerHTML = '<div class="comments-loader">Загрузка комментариев...</div>';
-            return;
-        }
-
-        if (state.error) {
-            commentListEl.innerHTML = `<div class="comments-error">${state.error}</div>`;
-            return;
-        }
-
-        commentListEl.innerHTML = '';
-
-        const wrapper = document.createElement('div');
-        wrapper.className = 'comment-wrapper';
-        commentListEl.appendChild(wrapper);
-
-        const authState = loginStore.getState();
-        const userId = authState.user?.id;
-    
-        const emptyComment = new Comment({
+        const user = loginStore.getState().user;
+        const composer = await new Comment({
             commentId: 'empty',
             postId: this.postId,
-            user: {
-                name: 'Вы',
-                subtitle: '',
-                avatar: loginStore.getState().user?.avatar || '/img/defaultAvatar.jpg',
-                isSubscribed: true,
-                id: loginStore.getState().user?.id
-            },
-            postTitle: '',
-            postDate: '',
-            text: '', 
-            attachment: undefined,
-        });
-
-        emptyComment.render().then(el => {
-            wrapper.appendChild(el);
-
-            // Подключаем обработчики к инпуту внутри заглушки
-            const replyInput = el.querySelector('.comment__reply-input') as HTMLInputElement;
-            const replySubmit = el.querySelector('.comment__reply-button') as HTMLButtonElement;
-
-            if (replyInput && replySubmit) {
-                const updateSubmitState = () => {
-                    replySubmit.disabled = replyInput.value.trim().length === 0;
-                };
-
-                replyInput.addEventListener('input', updateSubmitState);
-                replySubmit.addEventListener('click', () => {
-                    const text = replyInput.value.trim();
-                    if (text) {
-                        const auth = loginStore.getState();
-                        if (!auth.isLoggedIn) {
-                            const loginView = new LoginFormView(`/post/${this.postId}`);
-                            loginView.render().then(modal => document.body.appendChild(modal));
-                            return;
-                        }
-                        dispatcher.dispatch('COMMENT_CREATE_REQUEST', { postId: this.postId, text });
-                        replyInput.value = '';
-                        replySubmit.disabled = true;
-                    }
-                });
+            user: { name: user?.name || 'Вы', subtitle: '', avatar: user?.avatar || '/img/defaultAvatar.jpg', isSubscribed: true },
+            postTitle: '', postDate: '', text: ''
+        }).render().catch(() => null);
+        if (!composer || this.destroyed) return;
+        this.container.insertBefore(composer, this.list);
+        this.input = composer.querySelector('input');
+        this.submit = composer.querySelector('button[type="submit"]');
+        this.status = composer.querySelector('[role="status"]');
+        composer.querySelector('form')?.addEventListener('submit', event => {
+            event.preventDefault();
+            const text = this.input.value.trim();
+            if (this.submitted) return;
+            if (!text) {
+                this.status.textContent = 'Напишите комментарий перед отправкой.';
+                this.input.focus();
+                return;
             }
+            if (!loginStore.getState().isLoggedIn) {
+                new LoginFormView().render().then(modal => {
+                    if (!this.destroyed) document.body.append(modal);
+                });
+                return;
+            }
+            this.submitted = true;
+            dispatcher.dispatch('COMMENT_CREATE_REQUEST', { postId: this.postId, text });
         });
+        this.update();
+    }
 
-        // Рендер обычных комментариев
-        for (const comment of state.comments) {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'comment-wrapper';
-            commentListEl.appendChild(wrapper);
+    private update(): void {
+        const state = commentsStore.getState();
+        if (this.destroyed || state.postId !== this.postId) return;
+        if (this.submitted && this.submit && this.input && this.status) {
+            this.submit.disabled = state.isSubmitting;
+            this.submit.textContent = state.isSubmitting ? 'Отправляем…' : 'Отправить';
+            this.input.readOnly = state.isSubmitting;
+            this.status.textContent = state.submitError || '';
+            this.status.classList.remove('comment-submit-status--success');
+            if (!state.isSubmitting) {
+                this.submitted = false;
+                if (!state.submitError) {
+                    this.input.value = '';
+                    this.status.textContent = 'Комментарий опубликован.';
+                    this.status.classList.add('comment-submit-status--success');
+                    const count = this.container.parentElement?.querySelector('.post-card .tag[data-key="comments"] .tag__count');
+                    if (count) count.textContent = String((Number(count.textContent) || 0) + 1);
+                }
+            }
+        }
 
-            const commentInstance = new Comment({
+        if (state.error || (state.isLoading && !this.items)) {
+            this.listVersion++;
+            const status = document.createElement('div');
+            status.className = state.error ? 'comments-load-error' : 'comments-loader';
+            status.textContent = state.error || 'Загружаем комментарии…';
+            if (state.error) {
+                const retry = document.createElement('button');
+                retry.type = 'button';
+                retry.textContent = 'Повторить';
+                retry.onclick = this.load;
+                status.append(retry);
+            }
+            this.list.replaceChildren(status);
+            this.items = null;
+        } else if (!state.isLoading && this.items !== state.comments) {
+            this.items = state.comments;
+            void this.renderComments(state.comments);
+        }
+    }
+
+    private async renderComments(comments: StoredComment[]): Promise<void> {
+        const version = ++this.listVersion;
+        try {
+            const elements = await Promise.all(comments.map(comment => new Comment({
                 commentId: comment.id,
                 postId: this.postId,
                 user: {
@@ -109,19 +114,19 @@ export class CommentView {
                     isSubscribed: false,
                     id: comment.authorId
                 },
-                postTitle: comment.postTitle,
-                postDate: comment.postDate,
+                postTitle: '',
+                postDate: comment.postDate ? new Date(comment.postDate).toLocaleDateString('ru-RU') : '',
                 text: comment.text,
-                attachment: comment.attachment,
-            });
-
-            commentInstance.render().then(el => {
-                wrapper.appendChild(el);
-            });
+                attachment: comment.attachment
+            }).render()));
+            if (!this.destroyed && version === this.listVersion) this.list.replaceChildren(...elements);
+        } catch {
+            if (!this.destroyed && version === this.listVersion) this.list.textContent = 'Не удалось показать комментарии.';
         }
     }
 
     destroy(): void {
-        commentsStore.removeListener(this.boundStoreHandler);
+        this.destroyed = true;
+        commentsStore.removeListener(this.onChange);
     }
 }

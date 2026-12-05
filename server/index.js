@@ -5,12 +5,19 @@ const bodyParser = require('body-parser');
 const cookieParser = require('cookie-parser');
 const morgan = require('morgan');
 const path = require('path');
+const { createProxyMiddleware } = require('http-proxy-middleware');
 
 const app = express();
 
 app.use(morgan('dev'));
+app.use('/api', createProxyMiddleware({
+    target: process.env.MINDLEAK_API_URL || 'https://mindleak.ru/api',
+    changeOrigin: true,
+    proxyTimeout: 10000
+}));
 app.use(express.static(path.resolve(__dirname, '..', 'public')));
 app.use(express.static(path.resolve(__dirname, '..', 'node_modules')));
+app.use(express.static(path.resolve(__dirname, '..', 'dist'), { index: false }));
 app.use('/dist', express.static(path.resolve(__dirname, '..', 'dist')));
 
 
@@ -36,7 +43,7 @@ app.get(/\/(?!api|dist|node_modules).*/, (req, res) => {
     res.sendFile(path.resolve(__dirname, '..', 'public', 'index.html'));
 });
 
-const port = process.env.PORT || 3000;
-app.listen(port, () => {
-    console.log("http://localhost:3000");
+const port = Number(process.env.PORT || 3000);
+app.listen(port, '0.0.0.0', () => {
+    console.log(`http://localhost:${port}`);
 });

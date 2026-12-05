@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mindleak-cache-v1';
+const CACHE_NAME = 'mindleak-cache-v2';
 const urlsCache = ['/']; // Кэшируем только главную страницу
 
 // Установка
@@ -18,7 +18,9 @@ self.addEventListener('install', (event) => {
 // Обработка всех запросов
 self.addEventListener('fetch', (event) => {
     // Пропускаем только не-GET запросы
-    if (event.request.method !== 'GET') {
+    const url = new URL(event.request.url);
+    if (event.request.method !== 'GET' || url.origin !== self.location.origin ||
+        url.pathname === '/api' || url.pathname.startsWith('/api/')) {
         return;
     }
     
@@ -71,7 +73,7 @@ self.addEventListener('activate', (event) => {
             .then((cacheNames) => {
                 return Promise.all(
                     cacheNames.map((cacheName) => {
-                        if (cacheWhiteList.indexOf(cacheName) === -1) {
+                        if (cacheName.startsWith('mindleak-cache-') && !cacheWhiteList.includes(cacheName)) {
                             return caches.delete(cacheName);
                         }
                     })

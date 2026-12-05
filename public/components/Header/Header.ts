@@ -64,6 +64,7 @@ async function getHeaderTemplate(): Promise<Handlebars.TemplateDelegate> {
 export class Header {
     private headerElement: HTMLElement | null = null;
     private boundStoreHandler: () => void;
+    private readonly boundLoginHandler = () => { void this.updateLoginHeader(); };
     private container: HTMLElement | null = null;
     private searchResults: SearchResults | null = null;
     private searchInput: HTMLInputElement | null = null;
@@ -78,10 +79,9 @@ export class Header {
     }
 
     private init(): void {
-        loginStore.addListener(this.boundStoreHandler);
+        loginStore.addListener(this.boundLoginHandler);
         searchStore.addListener(this.boundStoreHandler);
         this.lastLoginState = loginStore.getState(); // ИНИЦИАЛИЗИРУЕМ
-        dispatcher.dispatch('LOGIN_CHECK_REQUEST');
     }
 
     async render(container?: HTMLElement): Promise<HTMLElement> {
@@ -215,9 +215,19 @@ export class Header {
             if (authState.isLoggedIn) { 
                 createPostButton.addEventListener('click', async (e: Event) => {
                     e.preventDefault();
+                    if (document.querySelector('.create-post-form__overlay')) return;
+                    createPostButton.disabled = true;
                     const createPostForm = new CreatePostFormView();
-                    const formElement = await createPostForm.render();
-                    document.body.appendChild(formElement);
+                    try {
+                        const formElement = await createPostForm.render();
+                        document.body.appendChild(formElement);
+                        formElement.querySelector<HTMLInputElement>('[name="title"]')?.focus();
+                    } catch (error) {
+                        createPostForm.destroy();
+                        console.error('Не удалось открыть редактор', error);
+                    } finally {
+                        createPostButton.disabled = false;
+                    }
                 });
             } else {
                 createPostButton.addEventListener('click', async (e: Event) => {
@@ -431,7 +441,10 @@ export class Header {
             await this.showSearchResults(searchState.blogs, searchState.query);
         }
         
-        // ОБНОВЛЯЕМ HEADER ТОЛЬКО ЕСЛИ ДЕЙСТВИТЕЛЬНО ИЗМЕНИЛОСЬ СОСТОЯНИЕ ЛОГИНА
+    }
+
+    private async updateLoginHeader(): Promise<void> {
+        if (!this.headerElement || this.isRendering) return;
         const loginState = loginStore.getState();
         const shouldUpdateHeader = this.container && 
                                 this.lastLoginState && 
@@ -453,7 +466,6 @@ export class Header {
             if (newSearchInput && currentSearchValue) {
                 newSearchInput.value = currentSearchValue;
                 this.searchInput = newSearchInput;
-                this.setupSearchHandlers();
                 
                 if (hadFocus) {
                     this.searchInput.focus();
@@ -474,7 +486,7 @@ export class Header {
     }
 
     destroy(): void {
-        loginStore.removeListener(this.boundStoreHandler);
+        loginStore.removeListener(this.boundLoginHandler);
         searchStore.removeListener(this.boundStoreHandler);
         
         if (this.searchTimeout) {

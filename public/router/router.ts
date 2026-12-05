@@ -42,6 +42,12 @@ export class Router {
 
     private async checkAuthAndRoute(): Promise<void> {
         const state = loginStore.getState();
+        const route = this.findRoute(window.location.pathname);
+        if (route && !route.requiresAuth) {
+            void this.handleRouteChange();
+            dispatcher.dispatch('LOGIN_CHECK_REQUEST');
+            return;
+        }
         
         // Если уже есть сохраненное состояние авторизации, используем его
         if (state.isLoggedIn) {
