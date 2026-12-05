@@ -1,0 +1,78 @@
+.discussion {
+    --discussion-link: #91beff;
+    --thread-line: #6f839f;
+    padding: clamp(12px, 3vw, 26px);
+    border-radius: 10px;
+    background: var(--section-color);
+    scroll-margin-top: 140px;
+    box-sizing: border-box;
+
+    &[hidden], [hidden] { display: none; }
+    &__heading { font-size: var(--text-2xl); margin: 0 0 14px; }
+    &__total, &__time { color: var(--text-lighter); font-size: 14px; font-variant-numeric: tabular-nums; }
+    &__list { margin-top: 18px; }
+    &__list > &__branch + &__branch { border-top: 1px solid var(--section-hover); margin-top: 8px; padding-top: 14px; }
+    &__row, &__branch { position: relative; }
+    &__row { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 9px; }
+    &__meta, &__actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+    &__author { color: inherit; font-weight: 600; overflow-wrap: anywhere; }
+    &__avatar { position: relative; z-index: 1; width: 30px; height: 30px; border-radius: 50%; object-fit: cover; }
+    &__text { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    &__status { font-size: 14px; margin: 0; color: var(--text-lighter); }
+    &__status:empty { display: none; }
+    &__compose { display: flex; align-items: start; flex-wrap: wrap; gap: 8px; }
+    &__compose > &__status { flex-basis: 100%; }
+    &__field {
+        flex: 1 1 150px;
+        min-width: 0;
+        width: 100%;
+        box-sizing: border-box;
+        border-radius: 8px;
+        border: 1px solid var(--section-hover);
+        background: var(--bg-color);
+        color: var(--text-color);
+        padding: 8px;
+        font-family: inherit;
+        font-size: 16px;
+        line-height: 1.4;
+        resize: vertical;
+    }
+    &__action, &__send { min-height: 44px; cursor: pointer; font-family: inherit; font-size: 14px; font-weight: 500; }
+    &__action { background: transparent; color: var(--discussion-link); border: 0; }
+    &__action:hover { text-decoration: underline; }
+    &__send { padding: 0 12px; background: var(--discussion-link); color: var(--bg-color); border: 0; border-radius: 7px; }
+    &__send:disabled { opacity: .65; cursor: wait; }
+    &__replies {
+        --indent: calc(clamp(14px, 4vw, 26px) * var(--indent-scale, 1));
+        position: relative;
+        display: grid;
+        gap: 8px;
+        padding-top: 6px;
+        margin-left: var(--indent);
+    }
+    &__branch:has(> &__replies:not([hidden])) > &__row::after {
+        content: '';
+        position: absolute;
+        left: 14.5px;
+        top: 30px;
+        bottom: 0;
+        width: 1px;
+        background: var(--thread-line);
+    }
+    &__replies::before, &__replies > &__branch::before, &__replies > &__branch:not(:last-child)::after {
+        content: '';
+        position: absolute;
+        left: calc(14.5px - var(--indent));
+        top: 0;
+        pointer-events: none;
+    }
+    &__replies::before { height: 6px; width: 1px; background: var(--thread-line); }
+    &__replies > &__branch::before {
+        width: var(--indent);
+        height: 15px;
+        border-left: 1px solid var(--thread-line);
+        border-bottom: 1px solid var(--thread-line);
+        border-bottom-left-radius: 6px;
+    }
+    &__replies > &__branch:not(:last-child)::after { top: 11px; bottom: -8px; width: 1px; background: var(--thread-line); }
+}

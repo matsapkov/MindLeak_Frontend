@@ -63,6 +63,19 @@ export abstract class BaseView {
 
         // Левое меню
         const leftMenu = await this.renderLeftMenu();
+        leftMenu.id = 'page-sidebar';
+        const menuToggle = document.createElement('button');
+        menuToggle.type = 'button';
+        menuToggle.className = 'sidebar-toggle';
+        menuToggle.textContent = 'Разделы и темы';
+        menuToggle.setAttribute('aria-controls', leftMenu.id);
+        menuToggle.setAttribute('aria-expanded', 'false');
+        menuToggle.addEventListener('click', () => {
+            const open = menuToggle.getAttribute('aria-expanded') !== 'true';
+            menuToggle.setAttribute('aria-expanded', String(open));
+            leftMenu.classList.toggle('sidebar-left--open', open);
+        });
+        this.contentContainer.appendChild(menuToggle);
         this.contentContainer.appendChild(leftMenu);
 
         // Центральная область

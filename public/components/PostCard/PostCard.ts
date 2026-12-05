@@ -32,6 +32,7 @@ export interface PostCardProps {
     isOwnPost: boolean;
     canEdit?: boolean;
     onMenuAction?: (action: string) => void;
+    onCommentsClick?: () => void;
 }
 
 async function getPostCardTemplate(): Promise<Handlebars.TemplateDelegate> {
@@ -77,6 +78,7 @@ export class PostCard {
     private isOwnPost: boolean;
     private canEdit: boolean;
     private onMenuAction?: (action: string) => void;
+    private onCommentsClick?: () => void;
 
     constructor(props: PostCardProps) {
         this.postId = props.postId;
@@ -109,6 +111,7 @@ export class PostCard {
         this.isOwnPost = isOwnPost;
         this.canEdit = canEdit;
         this.onMenuAction = props.onMenuAction;
+        this.onCommentsClick = props.onCommentsClick;
     }
 
     async render(): Promise<HTMLElement> {
@@ -193,11 +196,12 @@ export class PostCard {
         const commentsIcon = postCard.querySelector('.tag[data-key="comments"]') as HTMLElement;
         if (commentsIcon) {
             commentsIcon.style.cursor = 'pointer';
-            commentsIcon.title = 'Открыть пост';
+            commentsIcon.title = 'Открыть обсуждение';
             commentsIcon.addEventListener('click', (e: Event) => {
                 e.preventDefault();
                 e.stopPropagation();
-                router.navigate(`/post/${this.postId}`);
+                if (this.onCommentsClick) this.onCommentsClick();
+                else router.navigate(`/post/${this.postId}`);
             });
         }
 
