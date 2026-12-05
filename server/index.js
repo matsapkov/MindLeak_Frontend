@@ -1,42 +1,27 @@
 'use strict';
 
 const express = require('express');
-const bodyParser = require('body-parser');
-const cookieParser = require('cookie-parser');
 const morgan = require('morgan');
-const path = require('path');
+const path = require('node:path');
 
 const app = express();
+const build = path.resolve(__dirname, '..', 'dist');
+const spaPaths = [
+    '/', '/feed', '/feed/category', '/post/:id', '/profile', '/profile/:id',
+    '/settings', '/settings/account', '/settings/notifications', '/settings/privacy',
+    '/appeals/statistics', '/replies/:commentId', '/search'
+];
 
 app.use(morgan('dev'));
-app.use(express.static(path.resolve(__dirname, '..', 'public')));
-app.use(express.static(path.resolve(__dirname, '..', 'node_modules')));
-app.use('/dist', express.static(path.resolve(__dirname, '..', 'dist')));
-
-
-app.use(bodyParser.json());
-app.use(cookieParser());
-
-app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', req.headers.origin || '*');
-    res.header('Access-Control-Allow-Credentials', 'true');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
-    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    
-    if (req.method === 'OPTIONS') {
-        return res.sendStatus(200);
+app.use(express.static(build, {
+    index: false,
+    setHeaders(response, file) {
+        if (path.extname(file) === '.hbs') response.type('text/plain; charset=utf-8');
     }
-    
-    next();
-});
-
-//обработчик SPA
-app.get(/\/(?!api|dist|node_modules).*/, (req, res) => {
-    // Для всех маршрутов, которые не начинаются с /api, /dist, /node_modules
-    res.sendFile(path.resolve(__dirname, '..', 'public', 'index.html'));
+}));
+app.get(spaPaths, (request, response) => {
+    response.sendFile('index.html', { root: build });
 });
 
 const port = process.env.PORT || 3000;
-app.listen(port, () => {
-    console.log("http://localhost:3000");
-});
+app.listen(port, () => console.log(`http://localhost:${port}`));
