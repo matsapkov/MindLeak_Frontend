@@ -1,82 +1,71 @@
-const CACHE_NAME = 'mindleak-cache-v1';
-const urlsCache = ['/']; // Кэшируем только главную страницу
+const CACHE_NAME = 'mindleak-cache-v3';
+const SHELL = '/';
+const SCRIPT_PATHS = new Set([
+    '/main.bundle.js', '/TechSupport.bundle.js',
+    '/dist/main.bundle.js', '/dist/TechSupport.bundle.js',
+    '/handlebars/dist/handlebars.min.js'
+]);
 
-// Установка
-self.addEventListener('install', (event) => {
-    console.log('[SW] MindLeak SW installing...');
-    
-    event.waitUntil(
-        caches.open(CACHE_NAME)
-            .then((cache) => {
-                console.log('[SW] Caching initial page');
-                return cache.addAll(urlsCache);
-            })
-            .then(() => self.skipWaiting())
-    );
-});
+function staticKind(url) {
+    if (url.origin !== self.location.origin || url.search) return null;
+    const path = url.pathname;
+    if (path === SHELL) return 'html';
+    if (SCRIPT_PATHS.has(path)) return 'script';
+    if (/^\/components\/[\w-]+\/[\w-]+\.hbs$/.test(path)) return 'template';
+    if (/^\/img\/(?:[\w-]+\/)*[\w.-]+\.(?:svg|png|jpe?g|webp|gif|ico)$/i.test(path)) return 'image';
+    return null;
+}
 
-// Обработка всех запросов
-self.addEventListener('fetch', (event) => {
-    // Пропускаем только не-GET запросы
-    if (event.request.method !== 'GET') {
-        return;
+function cacheable(response, kind, requestUrl) {
+    if (response.status !== 200 || response.redirected || response.url !== requestUrl) return false;
+    if (/\b(?:private|no-store)\b/i.test(response.headers.get('Cache-Control') || '')) return false;
+    const vary = (response.headers.get('Vary') || '').toLowerCase().split(/\s*,\s*/);
+    if (vary.some(field => ['*', 'cookie', 'authorization'].includes(field))) return false;
+    const mime = (response.headers.get('Content-Type') || '').split(';')[0].toLowerCase();
+    if (kind === 'html') return mime === 'text/html';
+    if (kind === 'image') return mime.startsWith('image/');
+    if (kind === 'script') return /\/(?:x-)?(?:javascript|ecmascript)$/.test(mime);
+    return ['text/plain', 'application/octet-stream', 'text/x-handlebars-template'].includes(mime);
+}
+
+async function serveStatic(request, kind) {
+    const cache = await caches.open(CACHE_NAME);
+    const key = new Request(request.url, { credentials: 'omit' });
+    let response;
+    try {
+        response = await fetch(key, { cache: 'no-store', redirect: 'error' });
+    } catch {
+        return (await cache.match(key)) || Response.error();
     }
-    
-    event.respondWith(
-        // Сначала пробуем сеть
-        fetch(event.request)
-            .then((networkResponse) => {
-                // Если ответ успешный, клонируем и кэшируем
-                if (networkResponse && networkResponse.ok) {
-                    const responseToCache = networkResponse.clone();
-                    
-                    caches.open(CACHE_NAME)
-                        .then((cache) => {
-                            // Кэшируем ВСЕ успешные GET запросы
-                            cache.put(event.request, responseToCache);
-                        })
-                        .catch(err => {
-                            console.warn('[SW] Cache put error:', err);
-                        });
-                }
-                
-                return networkResponse;
-            })
-            .catch(() => {
-                // Если сети нет, ищем в кэше
-                return caches.match(event.request)
-                    .then((cachedResponse) => {
-                        if (cachedResponse) {
-                            console.log('[SW] Serving from cache:', event.request.url);
-                            return cachedResponse;
-                        }
-                        
-                        // Если не нашли в кэше и это HTML запрос - показываем главную
-                        if (event.request.headers.get('accept')?.includes('text/html')) {
-                            return caches.match('/');
-                        }
-                        
-                        return new Response('Offline', { status: 408 });
-                    });
-            })
-    );
+    if (cacheable(response, kind, key.url)) {
+        await cache.put(key, response.clone()).catch(() => {});
+    } else {
+        await cache.delete(key).catch(() => {});
+    }
+    return response;
+}
+
+self.addEventListener('install', event => {
+    event.waitUntil((async () => {
+        const shell = new Request(new URL(SHELL, self.location.origin), { credentials: 'omit' });
+        const response = await fetch(shell, { cache: 'no-store', redirect: 'error' });
+        if (!cacheable(response, 'html', shell.url)) throw new Error('Offline shell unavailable');
+        await (await caches.open(CACHE_NAME)).put(shell, response);
+        await self.skipWaiting();
+    })());
 });
 
-// Очистка старых кэшей
-self.addEventListener('activate', (event) => {
-    const cacheWhiteList = [CACHE_NAME];
-    
-    event.waitUntil(
-        caches.keys()
-            .then((cacheNames) => {
-                return Promise.all(
-                    cacheNames.map((cacheName) => {
-                        if (cacheWhiteList.indexOf(cacheName) === -1) {
-                            return caches.delete(cacheName);
-                        }
-                    })
-                );
-            })
-            .then(() => self.clients.claim())
-    );
+self.addEventListener('activate', event => {
+    event.waitUntil((async () => {
+        const previous = (await caches.keys()).filter(name => name.startsWith('mindleak-cache-') && name !== CACHE_NAME);
+        await Promise.all(previous.map(name => caches.delete(name)));
+        await self.clients.claim();
+    })());
+});
+
+self.addEventListener('fetch', event => {
+    const request = event.request;
+    if (request.method !== 'GET' || request.headers.has('Authorization') || request.headers.has('Range')) return;
+    const kind = staticKind(new URL(request.url));
+    if (kind) event.respondWith(serveStatic(request, kind));
 });
