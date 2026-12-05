@@ -19,6 +19,8 @@ export interface CommentsState {
     isLoading: boolean;
     error: string | null;
     postId: string | null;
+    isSubmitting: boolean;
+    submitError: string | null;
 }
 
 class CommentsStore extends BaseStore<CommentsState> {
@@ -27,7 +29,9 @@ class CommentsStore extends BaseStore<CommentsState> {
             comments: [],
             isLoading: false,
             error: null,
-            postId: null
+            postId: null,
+            isSubmitting: false,
+            submitError: null
         });
     }
 
@@ -37,11 +41,13 @@ class CommentsStore extends BaseStore<CommentsState> {
                 ...this.state,
                 isLoading: true,
                 error: null,
-                postId: payload.postId
+                postId: payload.postId,
+                ...(payload.postId !== this.state.postId ? { comments: [], isSubmitting: false, submitError: null } : {})
             });
         });
 
-        this.registerAction('COMMENTS_LOAD_SUCCESS', (payload: { comments: Comment[] }) => {
+        this.registerAction('COMMENTS_LOAD_SUCCESS', (payload: { postId: string; comments: Comment[] }) => {
+            if (payload.postId !== this.state.postId) return;
             this.setState({
                 ...this.state,
                 comments: payload.comments,
@@ -50,7 +56,8 @@ class CommentsStore extends BaseStore<CommentsState> {
             });
         });
 
-        this.registerAction('COMMENTS_LOAD_FAIL', (payload: { error: string }) => {
+        this.registerAction('COMMENTS_LOAD_FAIL', (payload: { postId: string; error: string }) => {
+            if (payload.postId !== this.state.postId) return;
             this.setState({
                 ...this.state,
                 isLoading: false,
@@ -58,9 +65,16 @@ class CommentsStore extends BaseStore<CommentsState> {
             });
         });
 
-        this.registerAction('COMMENT_ADDED_SUCCESS', () => {
-            const url = window.location.pathname + window.location.search;
-            router.navigate(url);
+        this.registerAction('COMMENT_CREATE_REQUEST', ({ postId }) => {
+            if (postId === this.state.postId) this.setState({ isSubmitting: true, submitError: null });
+        });
+        this.registerAction('COMMENT_ADDED_SUCCESS', ({ postId }) => {
+            if (postId !== this.state.postId) return;
+            this.setState({ isSubmitting: false, submitError: null });
+            dispatcher.dispatch('COMMENTS_LOAD_REQUEST', { postId });
+        });
+        this.registerAction('COMMENT_ADD_FAIL', ({ postId, error }) => {
+            if (postId === this.state.postId) this.setState({ isSubmitting: false, submitError: error });
         });
 
         this.registerAction('REPLY_ADDED_SUCCESS', () => {
@@ -72,7 +86,8 @@ class CommentsStore extends BaseStore<CommentsState> {
             this.setState({
                 ...this.state,
                 isLoading: true,
-                error: null
+                error: null,
+                postId: null
             });
         });
 

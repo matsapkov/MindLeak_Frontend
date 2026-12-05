@@ -109,8 +109,6 @@ export class CreatePostFormView {
             this.destroy();
             
             // Затем запускаем перезагрузку
-            this.triggerPostsReload();
-            
             const message = state.isEditing 
                 ? 'Пост успешно отредактирован!' 
                 : 'Пост успешно опубликован!';
@@ -128,12 +126,6 @@ export class CreatePostFormView {
         }
 
         this.updateUIFromState(state);
-    }
-
-    private triggerPostsReload(): void {
-        // Отправляем действие для перезагрузки ленты
-        dispatcher.dispatch('POSTS_RELOAD_AFTER_CREATE');
-        dispatcher.dispatch('POSTS_RELOAD_AFTER_CREATE');
     }
 
     public async openForEdit(): Promise<void> {
@@ -184,7 +176,7 @@ export class CreatePostFormView {
             titleInput.value = state.draftTitle;
         }
 
-        const charCounter = this.formElement.querySelector('.char-counter__number');
+        const charCounter = this.formElement.querySelector('.create-post-form__char-counter-number');
         if (charCounter) {
             charCounter.textContent = (this.maxChars - state.draftContent.length).toString();
         }
@@ -193,16 +185,8 @@ export class CreatePostFormView {
     private showError(message: string): void {
         if (!this.formElement) return;
 
-        const old = this.formElement.querySelector('.create-post-form__error');
-        if (old) old.remove();
-
-        const errorEl = document.createElement('div');
-        errorEl.className = 'create-post-form__error';
-        errorEl.textContent = message;
-        const form = this.formElement.querySelector('[data-key="create-post-form"]');
-        if (form?.parentNode) {
-            form.parentNode.insertBefore(errorEl, form);
-        }
+        const error = this.formElement.querySelector('.create-post-form__error');
+        if (error) error.textContent = message;
     }
 
     async render(): Promise<HTMLElement> {
@@ -221,8 +205,6 @@ export class CreatePostFormView {
         const div = document.createElement('div');
         div.innerHTML = html.trim();
         this.formElement = div.firstElementChild as HTMLElement;
-        this.formElement.classList.add('create-post-form--modal');
-
         this.setupEventHandlers();
         this.updateUIFromState(state);
         return this.formElement;
@@ -233,7 +215,7 @@ export class CreatePostFormView {
 
         const overlay = this.formElement.querySelector('[data-key="overlay"]');
         overlay?.addEventListener('click', (e) => {
-            if (e.target === e.currentTarget) {
+            if (e.target === e.currentTarget && !createPostStore.getState().isCreating) {
                 this.destroy();
             }
         });
@@ -241,6 +223,8 @@ export class CreatePostFormView {
         const form = this.formElement.querySelector('[data-key="create-post-form"]') as HTMLFormElement;
         form?.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (createPostStore.getState().isCreating) return;
+            this.showError('');
 
             const fd = new FormData(form);
             let title = fd.get('title');
@@ -250,6 +234,7 @@ export class CreatePostFormView {
             if (typeof content !== 'string') content = '';
 
             title = title.trim();
+            content = content.trim();
 
             if (title.length === 0) {
                 this.showError('Заголовок не может быть пустым');
@@ -262,6 +247,17 @@ export class CreatePostFormView {
 
             if (content.length > 5000) {
                 this.showError('Текст поста не должен превышать 5000 символов');
+                return;
+            }
+
+            if (!content) {
+                this.showError('Добавьте текст публикации.');
+                this.formElement?.querySelector<HTMLTextAreaElement>('[name="content"]')?.focus();
+                return;
+            }
+
+            if (!createPostStore.getState().currentThemeId) {
+                this.showError('Выберите тему публикации.');
                 return;
             }
 
@@ -300,7 +296,7 @@ export class CreatePostFormView {
 
         const closeButton = this.formElement.querySelector('[data-key="close-button"]');
         closeButton?.addEventListener('click', () => {
-            this.destroy();
+            if (!createPostStore.getState().isCreating) this.destroy();
         });
     }
 

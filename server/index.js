@@ -3,6 +3,7 @@
 const express = require('express');
 const morgan = require('morgan');
 const path = require('node:path');
+const { createProxyMiddleware } = require('http-proxy-middleware');
 
 const app = express();
 const build = path.resolve(__dirname, '..', 'dist');
@@ -13,6 +14,11 @@ const spaPaths = [
 ];
 
 app.use(morgan('dev'));
+app.use('/api', createProxyMiddleware({
+    target: process.env.MINDLEAK_API_URL || 'https://mindleak.ru/api',
+    changeOrigin: true,
+    proxyTimeout: 10000
+}));
 app.use(express.static(build, {
     index: false,
     setHeaders(response, file) {

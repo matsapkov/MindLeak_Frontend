@@ -12,6 +12,9 @@ const STATUS = {
 };
 
 class API {
+    private feedRequest = 0;
+    private postRequest = 0;
+
     handleAction(actionType: string, payload?: any): void {
 
         switch (actionType) {
@@ -110,7 +113,7 @@ class API {
                 break;
             // комменты
             case 'COMMENT_CREATE_REQUEST':
-                this.createComment(payload.postId, payload.text, payload.attachment);
+                this.createComment(payload.postId, payload.text);
                 break;
             case 'COMMENTS_LOAD_REQUEST':
                 this.loadComments(payload.postId);
@@ -494,6 +497,8 @@ private normalizeAppealData(appeal: any): any {
     }
 
     private async loadPosts(filter?: string, offset: number = 0): Promise<void> {
+        const request = ++this.feedRequest;
+        this.sendAction('POSTS_LOAD_START');
         let response;
         
         if (filter && filter !== 'fresh') {
@@ -502,34 +507,40 @@ private normalizeAppealData(appeal: any): any {
             response = await ajax.get(`/feed?offset=${offset}`);
         }
 
+        if (request !== this.feedRequest) return;
+
         switch (response.status) {
             case STATUS.ok:
                 if (response.data) {
-                    const postsArray = response.data.articles || response.data;
+                    const postsArray = response.data.articles ?? (Array.isArray(response.data) ? response.data : null);
+                    if (!Array.isArray(postsArray)) {
+                        this.sendAction('POSTS_LOAD_FAIL', { error: 'Сервер вернул ленту в неожиданном формате. Попробуйте ещё раз.' });
+                        return;
+                    }
                     const postsWithAuthorId = postsArray.map((post: any) => this.normalizePostData(post));
                     this.sendAction('POSTS_LOAD_SUCCESS', { posts: postsWithAuthorId });
                 } else {
-                    this.sendAction('POSTS_LOAD_FAIL', { error: 'Здесь пока нет постов' });
+                    this.sendAction('POSTS_LOAD_SUCCESS', { posts: [] });
                 }
                 break;
             case STATUS.noMoreContent:
-                this.sendAction('POSTS_LOAD_FAIL', { 
-                    error: 'No more content'
-                });
+                this.sendAction('POSTS_LOAD_SUCCESS', { posts: [] });
                 break;
             case STATUS.unauthorized:
                 this.sendAction('USER_UNAUTHORIZED');
-                this.sendAction('POSTS_LOAD_FAIL', { error: 'Not authenticated' });
+                this.sendAction('POSTS_LOAD_FAIL', { error: 'Войдите в аккаунт, чтобы открыть ленту.' });
                 break;
             default:
                 this.sendAction('POSTS_LOAD_FAIL', { 
-                    error: response.message || 'Ошибка загрузки постов (проверьте соединение с интернетом)' 
+                    error: 'Не удалось загрузить ленту. Проверьте подключение и повторите попытку.'
                 });
         }
     }
 
     private async loadPost(postId: string): Promise<void> {
-        const response = await ajax.get(`/post?id=${postId}`);
+        const request = ++this.postRequest;
+        const response = await ajax.get(`/post?id=${encodeURIComponent(postId)}`);
+        if (request !== this.postRequest) return;
 
         switch (response.status) {
             case STATUS.ok:
@@ -537,19 +548,19 @@ private normalizeAppealData(appeal: any): any {
                     const normalizedPost = this.normalizePostData(response.data);
                     this.sendAction('POST_LOAD_SUCCESS', { post: normalizedPost });
                 } else {
-                    this.sendAction('POST_LOAD_FAIL', { error: 'Post data is empty' });
+                    this.sendAction('POST_LOAD_FAIL', { error: 'Сервер не вернул данные публикации.' });
                 }
                 break;
             case STATUS.notFound:
-                this.sendAction('POST_LOAD_FAIL', { error: 'Пост не найден' });
+                this.sendAction('POST_LOAD_FAIL', { error: 'Публикация недоступна. Возможно, её удалили.' });
                 break;
             case STATUS.unauthorized:
                 this.sendAction('USER_UNAUTHORIZED');
-                this.sendAction('POST_LOAD_FAIL', { error: 'Not authenticated' });
+                this.sendAction('POST_LOAD_FAIL', { error: 'Войдите в аккаунт, чтобы открыть публикацию.' });
                 break;
             default:
                 this.sendAction('POST_LOAD_FAIL', { 
-                    error: response.message || 'Ошибка загрузки поста' 
+                    error: 'Не удалось загрузить публикацию. Проверьте подключение и повторите попытку.'
                 });
         }
     }
@@ -799,9 +810,7 @@ private normalizeAppealData(appeal: any): any {
                 break;
             case STATUS.badRequest:
                 this.sendAction('CREATE_POST_FAIL', {
-                    error: response.data?.globalError || 
-                        response.data?.message || 
-                        'Некорректные данные поста'
+                    error: 'Сервер отклонил публикацию. Проверьте заголовок, текст и тему.'
                 });
                 break;
             case STATUS.unauthorized:
@@ -812,7 +821,9 @@ private normalizeAppealData(appeal: any): any {
                 break;
             default:
                 this.sendAction('CREATE_POST_FAIL', {
-                    error: response.message || 'Не удалось создать пост'
+                    error: response.status === 403
+                        ? 'Сессия истекла или сервер не подтвердил токен защиты. Войдите снова и повторите отправку.'
+                        : 'Сервер не подтвердил публикацию. Проверьте ленту перед повторной отправкой.'
                 });
             }
     }
@@ -1006,47 +1017,38 @@ private normalizeAppealData(appeal: any): any {
         }
     }
 
-    private async createComment(postId: string, text: string, attachment?: File): Promise<void> {
+    private async createComment(postId: string, text: string): Promise<void> {
 
         const authState = loginStore.getState();
         const userId = authState.user?.id;
 
         if (!userId) {
-            this.sendAction('COMMENT_ADD_FAIL', { error: 'Пользователь не авторизован' });
+            this.sendAction('COMMENT_ADD_FAIL', { postId, error: 'Войдите, чтобы отправить комментарий.' });
             return;
         }
-        // Загрузка вложения, если есть
-        let attachmentUrl = '';
-        if (attachment) {
-            const formData = new FormData();
-            formData.append('file', attachment);
-            /*const uploadRes = await ajax.uploadCommentFile(formData);
-            if (uploadRes.status === 200 && uploadRes.data?.url) {
-                attachmentUrl = uploadRes.data.url;
-            }*/
-        }
-
-        const res = await ajax.post(`/comments?articleId=${postId}`, {
+        const res = await ajax.post('/comments', {
             article_id: postId,
             user_id: userId,
             content: text,
-            reply_to: null,
-            ...(attachmentUrl ? { attachment: attachmentUrl } : {})
+            reply_to: null
         });
 
-        if (res.status === 201) {
-            this.sendAction('COMMENT_ADDED_SUCCESS');
+        if (res.status === 200 || res.status === 201) {
+            this.sendAction('COMMENT_ADDED_SUCCESS', { postId });
         } else {
-            this.sendAction('COMMENT_ADD_FAIL', { error: 'Не удалось добавить комментарий' });
+            const error = res.status === 401 || res.status === 403
+                ? 'Не удалось подтвердить сессию. Войдите снова. Текст остался в поле.'
+                : 'Сервер не подтвердил отправку. Текст остался в поле. Проверьте обсуждение перед повторной отправкой.';
+            this.sendAction('COMMENT_ADD_FAIL', { postId, error });
         }
     }
 
     private async loadComments(postId: string): Promise<void> {
-        const res = await ajax.get(`/comments?articleId=${postId}`);
-        if (res.status === 200 && res.data) {
+        const res = await ajax.get(`/comments?articleId=${encodeURIComponent(postId)}`);
+        if (res.status === 200 && res.data && (res.data.comments == null || Array.isArray(res.data.comments))) {
             const commentsArray = res.data.comments || [];
             const normalizedComments = commentsArray
-            .filter((c: any) => c.reply_to === null)
+            .filter((c: any) => c.reply_to == null)
             .map((c: any) => ({
                 id: c.id,
                 authorId: c.user_id,
@@ -1058,10 +1060,11 @@ private normalizeAppealData(appeal: any): any {
                 attachment: undefined
             }));
             this.sendAction('COMMENTS_LOAD_SUCCESS', {
+                postId,
             comments: normalizedComments,
             });
         } else {
-            this.sendAction('COMMENTS_LOAD_FAIL', { error: 'Не удалось загрузить комментарии' });
+            this.sendAction('COMMENTS_LOAD_FAIL', { postId, error: 'Не удалось загрузить комментарии. Повторите попытку.' });
         }
     }
 
@@ -1120,7 +1123,7 @@ private normalizeAppealData(appeal: any): any {
             ...(attachmentUrl ? { attachment: attachmentUrl } : {})
         });
 
-        if (res.status === 201) {
+        if (res.status === 200 || res.status === 201) {
             this.sendAction('REPLY_ADDED_SUCCESS');
             dispatcher.dispatch('REPLIES_LOAD_REQUEST', { commentId, articleId: postId });
         } else {

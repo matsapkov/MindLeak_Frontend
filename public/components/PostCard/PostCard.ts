@@ -31,6 +31,7 @@ export interface PostCardProps {
     viewsCount?: number;
     isOwnPost: boolean;
     canEdit?: boolean;
+    detail?: boolean;
     onMenuAction?: (action: string) => void;
     onCommentsClick?: () => void;
 }
@@ -77,11 +78,13 @@ export class PostCard {
     private menuId: string;
     private isOwnPost: boolean;
     private canEdit: boolean;
+    private detail: boolean;
     private onMenuAction?: (action: string) => void;
     private onCommentsClick?: () => void;
 
     constructor(props: PostCardProps) {
         this.postId = props.postId;
+        this.detail = Boolean(props.detail);
         this.image = props.image || '';
 
         const {
@@ -121,7 +124,7 @@ export class PostCard {
         const processedTitle = HashtagParser.replaceHashtagsWithLinks(this.title);
         const processedText = HashtagParser.replaceHashtagsWithLinks(this.text);
         
-        const textTruncated = this.text.length > MAX_TEXT_LENGTH
+        const textTruncated = !this.detail && this.text.length > MAX_TEXT_LENGTH
             ? HashtagParser.replaceHashtagsWithLinks(this.text.substring(0, MAX_TEXT_LENGTH))
             : null;
 
@@ -141,6 +144,10 @@ export class PostCard {
         const template = await getPostCardTemplate();
         const html = template({
             user: this.user,
+            dataPostId: this.postId,
+            postUrl: `/post/${encodeURIComponent(this.postId)}`,
+            plainTitle: this.title,
+            detail: this.detail,
             title: processedTitle,           // Используем обработанный заголовок с хештегами
             text: processedText,             // Используем обработанный текст с хештегами
             textTruncated: textTruncated,
@@ -173,23 +180,14 @@ export class PostCard {
 
         if (toggleTextBtn && textPreview && textFull) {
             let isExpanded = false;
+            toggleTextBtn.setAttribute('aria-expanded', 'false');
             toggleTextBtn.addEventListener('click', (e: Event) => {
                 e.preventDefault();
                 isExpanded = !isExpanded;
                 textPreview.hidden = isExpanded;
                 textFull.hidden = !isExpanded;
                 toggleTextBtn.textContent = isExpanded ? 'Скрыть' : 'Показать полностью';
-            });
-        }
-
-        const titleEl = postCard.querySelector('.post-card__title') as HTMLElement;
-        if (titleEl) {
-            titleEl.style.cursor = 'pointer';
-            titleEl.title = 'Открыть пост';
-            titleEl.addEventListener('click', (e: Event) => {
-                e.preventDefault();
-                e.stopPropagation();
-                router.navigate(`/post/${this.postId}`);
+                toggleTextBtn.setAttribute('aria-expanded', String(isExpanded));
             });
         }
 
@@ -201,7 +199,7 @@ export class PostCard {
                 e.preventDefault();
                 e.stopPropagation();
                 if (this.onCommentsClick) this.onCommentsClick();
-                else router.navigate(`/post/${this.postId}`);
+                else router.navigate(`/post/${encodeURIComponent(this.postId)}`);
             });
         }
 

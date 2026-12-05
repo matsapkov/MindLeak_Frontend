@@ -5,19 +5,17 @@
             subtitle=user.subtitle 
             avatar=user.avatar 
             isSubscribed=user.isSubscribed 
-            hideSubscribeButton=false
+            hideSubscribeButton=hideSubscribeButton
         }}
     </div>
 
     {{#if text}}
-        <div class="comment__post-preview">
+        {{#if postTitle}}<div class="comment__post-preview">
             <div class="comment__post-title">{{postTitle}}</div>
             <div class="comment__post-date">{{postDate}}</div>
-        </div>
+        </div>{{else}}{{#if postDate}}<div class="comment__post-date">{{postDate}}</div>{{/if}}{{/if}}
 
-        <div class="comment__text">
-            {{text}}
-        </div>
+        <div class="comment__text">{{text}}</div>
 
         {{#if attachment}}
             <div class="comment__attachment">
@@ -47,18 +45,13 @@
             </button>
         </div>
     {{else}}
-        <!-- Заглушка: только автор + инпут -->
-        <div class="comment__actions">
+        <form class="comment__actions" data-key="comment-form">
             <div class="comment__reply-input-container">
-                <button class="comment__add-media-button" data-key="add-media">
-                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                        <circle cx="10" cy="10" r="9" stroke="currentColor" stroke-width="2"/>
-                        <path d="M10 5V15M5 10H15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                    </svg>
-                </button>
-                <input type="text" placeholder="Оставить комментарий..." class="comment__reply-input" data-key="reply-input">
-                <button class="comment__reply-button" data-key="reply-submit">Отправить</button>
+                <input type="text" placeholder="Оставьте комментарий…" aria-label="Комментарий"
+                       aria-describedby="comment-submit-status" class="comment__reply-input" data-key="reply-input">
+                <button type="submit" class="comment__reply-button" data-key="reply-submit">Отправить</button>
             </div>
-        </div>
+        </form>
+        <p id="comment-submit-status" class="comment-submit-status" role="status"></p>
     {{/if}}
 </div>

@@ -49,6 +49,9 @@ export abstract class BaseView {
      */
     protected async renderPageLayout(): Promise<void> {
         this.rootElement = document.createElement('div');
+        if (['/', '/feed', '/feed/category'].includes(location.pathname) || location.pathname.startsWith('/post/')) {
+            this.rootElement.className = 'reading-flow';
+        }
         
         // Header
         const headerContainer = document.createElement('header');
@@ -132,6 +135,12 @@ export abstract class BaseView {
             }
         );
         this.sidebarEl2 = await sidebar2.render();
+        if (this.rootElement?.classList.contains('reading-flow')) {
+            const heading = document.createElement('h2');
+            heading.className = 'sidebar-menu__heading';
+            heading.textContent = 'Темы';
+            this.sidebarEl2.prepend(heading);
+        }
 
         leftMenu.appendChild(this.sidebarEl1);
         leftMenu.appendChild(this.sidebarEl2);

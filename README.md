@@ -2,6 +2,12 @@
 
 ## Frontend команды MindLeak
 
+### Локальный запуск
+
+После `npm ci` выполните `npm run build` и `npm start`. Штатная лента открывается на `http://localhost:3000/feed`.
+
+Для подключения к бэкенду задайте `MINDLEAK_API_URL`. Указывайте базовый адрес API, например `http://localhost:8090` для прямого подключения к Go или `https://mindleak.ru/api` для подключения через шлюз. Frontend обращается к `/api` и отправляет `X-CSRF-Token` из cookie `csrftoken`. Для отправки нужна сессия пользователя на том же origin.
+
 ### Команда
 
 - [Елизавета Белова](https://github.com/lizzybeliy0)

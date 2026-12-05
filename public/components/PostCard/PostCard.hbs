@@ -1,6 +1,5 @@
 {{! components/PostCard/PostCard.hbs }}
-<div class="post-card" data-post-id="{{dataPostId}}">
-    <div class="post-card">
+<article class="post-card{{#if detail}} post-card--detail{{/if}}" data-post-id="{{dataPostId}}">
         <div class="header">
             {{> user-menu name=user.name subtitle=user.subtitle avatar=user.avatar isSubscribed=user.isSubscribed}}
             <button class="post-card__menu-button" aria-label="Дополнительные действия">
@@ -13,18 +12,21 @@
         </div>
         
         {{! Заголовок с поддержкой HTML для хештегов }}
-        <h2 class="post-card__title">{{{title}}}</h2>
+        {{#if detail}}
+            <h1 class="post-card__title">{{{title}}}</h1>
+        {{else if postUrl}}
+            <h2 class="post-card__title"><a href="{{postUrl}}">{{plainTitle}}</a></h2>
+        {{else}}
+            <h2 class="post-card__title">{{{title}}}</h2>
+        {{/if}}
 
         {{! Текст с поддержкой HTML для хештегов }}
-        <div class="post-card__text">
-            {{#if textTruncated}}
-                <span class="post-card__text-preview">{{{textTruncated}}}...</span>
-                <span class="post-card__text-full" hidden>{{{text}}} {{#if link}}<a href="{{link}}" class="post-card__link">{{linkText}}</a>{{/if}}</span>
-                <span class="post-card__toggle-text" data-key="toggle-text">Показать полностью</span>
-            {{else}}
-                {{{text}}} {{#if link}}<a href="{{link}}" class="post-card__link">{{linkText}}</a>{{/if}}
-            {{/if}}
-        </div>
+        {{#if textTruncated}}
+            <div class="post-card__text"><span class="post-card__text-preview">{{{textTruncated}}}…</span><span class="post-card__text-full" hidden>{{{text}}}{{#if link}} <a href="{{link}}" class="post-card__link">{{linkText}}</a>{{/if}}</span></div>
+            <button type="button" class="post-card__toggle-text" data-key="toggle-text">Показать полностью</button>
+        {{else}}
+            <div class="post-card__text">{{{text}}}{{#if link}} <a href="{{link}}" class="post-card__link">{{linkText}}</a>{{/if}}</div>
+        {{/if}}
 
         {{#if image}}
             <div class="post-card__image-container">
@@ -50,5 +52,4 @@
         </div>
 
         {{> post-card-menu menuId=menuId menuItems=menuItems}}
-    </div>
-</div>
+</article>

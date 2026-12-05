@@ -1,5 +1,5 @@
 <div class="create-post-form__overlay" data-key="overlay">
-    <div class="create-post-form create-post-form--modal">
+    <div class="create-post-form create-post-form--modal" role="dialog" aria-modal="true" aria-label="Публикация">
         <button type="button" class="create-post-form__close" data-key="close-button" aria-label="Закрыть">
             &times;
         </button>
@@ -47,6 +47,7 @@
                 </div>
             </div>
 
+            <p class="create-post-form__error" role="status"></p>
             <div class="create-post-form__actions">
                 <div class="create-post-form__left-actions">
                     {{> icon

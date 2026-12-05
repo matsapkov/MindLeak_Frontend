@@ -26,6 +26,7 @@
 @use 'components/SignUpForm/SignUpForm';
 
 html {
+    scrollbar-gutter: stable;
     --primary-color: #0E7AF6;
     --primary-hover: #41378B;
     --primary-active: #2B255C;
@@ -287,4 +288,41 @@ body > #root header > .header {
     #root header > .header .header__right .header__button { min-height: 44px; width: auto; padding: 0 7px; }
     #root header > .header .user_info_header > .header__icon { display: none; }
     .post-card .left-side-footer { gap: 12px; }
+}
+
+.reading-flow {
+    .sidebar-menu__heading { font-size: var(--text-lg); font-weight: 500; margin: 8px 10px 12px; }
+    .feed-status, .post-view__loader, .post-view__error {
+        box-sizing: border-box;
+        min-height: 220px;
+        padding: 24px;
+        border-radius: 10px;
+        background: var(--section-color);
+    }
+
+    .feed-status button, .post-view__error button {
+        margin-top: 12px;
+        display: block;
+        min-height: 44px;
+        padding: 0 14px;
+        font: inherit;
+        color: var(--text-color);
+        background: transparent;
+        border: 1px solid var(--text-lighter);
+        border-radius: 8px;
+        cursor: pointer;
+    }
+
+    .post-card { padding: clamp(12px, 3vw, 30px); margin-bottom: 18px; }
+    .post-card .header { padding: 0; }
+    .post-card__title { overflow-wrap: anywhere; margin: 16px 0 8px; }
+    .post-card__text { line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; }
+    .post-card--detail .post-card__text { max-width: 68ch; line-height: 1.65; }
+    .post-card__toggle-text { display: block; min-height: 44px; text-align: left; }
+    .post-card__image { height: auto; aspect-ratio: 2.6; }
+    .post-card--detail .post-card__image { aspect-ratio: 2.1; object-fit: contain; }
+    .header__search.form__input {
+        padding-right: 36px;
+        background: var(--section-color) url('./img/icons/search_icon.svg') right 10px center / 20px no-repeat;
+    }
 }
