@@ -88,9 +88,17 @@ module.exports = (env, argv) => {
                         noErrorOnMissing: true
                     },
                     {
-                        from: 'public/components/TechSupport/TechSupport.hbs',
-                        to: 'components/TechSupport/[name][ext]',
-                        noErrorOnMissing: true
+                        from: 'components/**/*.hbs',
+                        context: 'public',
+                        to: '[path][name][ext]'
+                    },
+                    {
+                        from: 'public/data/picsFromMockPosts',
+                        to: 'data/picsFromMockPosts'
+                    },
+                    {
+                        from: require.resolve('handlebars/dist/handlebars.min.js'),
+                        to: 'handlebars/dist/handlebars.min.js'
                     },
                     //todo ТОВОЕ ДЛЯ server-worker
                     {

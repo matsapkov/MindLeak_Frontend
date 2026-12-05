@@ -34,11 +34,9 @@ export class PostView extends BaseView {
     async render(): Promise<HTMLElement> {
         this.isDestroyed = false;
         
-        // Запускаем загрузку поста
-        dispatcher.dispatch('POST_LOAD_REQUEST', { postId: this.postId });
-        
         // Рендерим базовую структуру
         await this.renderPageLayout();
+        dispatcher.dispatch('POST_LOAD_REQUEST', { postId: this.postId });
         
         // Подписываемся на обновления userListStore
         userListStore.addListener(this.boundUserListStoreHandler);
