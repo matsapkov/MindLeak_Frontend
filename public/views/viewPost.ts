@@ -50,8 +50,7 @@ export class PostView extends BaseView {
     }
 
     protected async renderMainContent(): Promise<HTMLElement> {
-        const pageElement = document.createElement('main');
-        pageElement.className = 'main-content';
+        const pageElement = document.createElement('div');
 
         this.postWrapper = document.createElement('div');
         this.postWrapper.className = 'post-wrapper';
@@ -67,14 +66,11 @@ export class PostView extends BaseView {
         pageElement.appendChild(this.postWrapper);
 
         // Создаем контейнер для комментариев (из основной ветки)
-        const commentsContainer = document.createElement('div');
+        const commentsContainer = document.createElement('section');
         commentsContainer.id = 'comments-section';
-        commentsContainer.className = 'comments-section';
+        commentsContainer.className = 'discussion';
+        commentsContainer.hidden = true;
         pageElement.appendChild(commentsContainer);
-
-        // Инициализируем CommentView (из основной ветки)
-        this.commentView = new CommentView(commentsContainer, this.postId);
-        this.commentView.init();
 
         return pageElement;
     }
@@ -102,7 +98,7 @@ export class PostView extends BaseView {
             return;
         }
 
-        if (state.post) {
+        if (state.post && String(state.post.id) === this.postId) {
             this.renderPostInWrapper(state.post, this.postWrapper);
         }
     }
@@ -116,7 +112,7 @@ export class PostView extends BaseView {
     private async renderPostInWrapper(post: Post, wrapper: HTMLElement): Promise<void> {
         const authState = loginStore.getState();
         const currentUserId = authState.user?.id;
-        const isOwnPost = !!currentUserId && currentUserId.toString() === post.authorId.toString();
+        const isOwnPost = !!currentUserId && String(currentUserId) === String(post.authorId);
 
         // Обрабатываем хештеги в заголовке и тексте
         const processedTitle = HashtagParser.replaceHashtagsWithLinks(post.title || '');
@@ -138,14 +134,27 @@ export class PostView extends BaseView {
             commentsCount: post.commentsCount || 0,
             repostsCount: post.repostsCount || 0,
             viewsCount: post.viewsCount || 0,
+            onCommentsClick: () => this.rootElement?.querySelector('#comments-section')?.scrollIntoView(),
             isOwnPost: isOwnPost
         };
 
         try {
             this.postCard = new PostCard(postData);
             const postElement = await this.postCard.render();
+            if (this.isDestroyed) return;
             wrapper.innerHTML = '';
             wrapper.appendChild(postElement);
+            const discussion = this.rootElement?.querySelector<HTMLElement>('#comments-section');
+            if (discussion && !this.commentView) {
+                discussion.hidden = false;
+                this.commentView = new CommentView(discussion, this.postId, count => {
+                    const tag = wrapper.querySelector('.tag[data-key="comments"]');
+                    const label = tag?.querySelector('.tag__count');
+                    if (label) label.textContent = String(count);
+                    tag?.setAttribute('aria-label', `Открыть обсуждение, всего реплик: ${count}`);
+                });
+                this.commentView.init();
+            }
         } catch (error) {
             console.error('Error rendering post:', error);
             wrapper.innerHTML = `
